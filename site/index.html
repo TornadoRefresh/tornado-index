@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src blob:; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Tornado Cash event index</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<main>
+  <h1>Tornado Cash event index</h1>
+  <p>Public events of the Tornado Cash contracts on Ethereum mainnet, as signed static files. Apps download them instead of
+    scanning the chain. This page has no wallet connection and cannot deposit or withdraw.</p>
+
+  <section aria-live="polite">
+    <h2>Status</h2>
+    <p id="state">Checking the published data…</p>
+    <noscript><p>The status needs JavaScript. The files work without it.</p></noscript>
+    <dl id="facts" hidden>
+      <dt>Data up to block</dt><dd id="block"></dd>
+      <dt>Time of that block</dt><dd id="time"></dd>
+      <dt>Signature</dt><dd>valid for the public key below</dd>
+    </dl>
+    <p>New data is published about once a day. Apps read later events from their own RPC.</p>
+  </section>
+
+  <section>
+    <h2>Use it</h2>
+    <p>Only versions of the classic UI and the CLI with index support can use it. In the UI, it is set in Settings under
+      “Event index URL”. In the CLI, put this line in <code>.env</code>:</p>
+    <pre id="env">INDEX_URL=https://tornado-index.tornadorefresh.workers.dev</pre>
+  </section>
+
+  <section>
+    <h2>Public key</h2>
+    <pre id="key">888e7ca62d4649b49fcc4554ecefbd3c370b243f8cb10fb9abc75a5868abcccd</pre>
+    <p>Do not trust the key only because it is shown here: whoever took over this site could change it. Compare it with the key
+      in the source code of the app you use.</p>
+  </section>
+
+  <section>
+    <h2>Privacy</h2>
+    <p>Apps always download the data of all pools, so this host cannot see which pool or note you use. Like any website, it can
+      see your IP address and the time of your visit. Use Tor or a VPN if that matters to you.</p>
+  </section>
+
+  <section id="pools" hidden>
+    <h2>Pools</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th scope="col">Pool</th><th scope="col">Deposits</th><th scope="col">Withdrawals</th><th scope="col">Last deposit (UTC)</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="files" hidden>
+    <h2>Files</h2>
+    <p>Each group has a signed manifest that lists its files. Sizes and SHA-256 hashes are those of the unpacked content. Apps
+      check the signature and every hash; this list only shows what the manifests say.</p>
+  </section>
+</main>
+<script src="tornado-index.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

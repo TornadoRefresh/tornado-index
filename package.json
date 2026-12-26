@@ -1,0 +1,34 @@
+{
+  "name": "tornado-index",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "tornado-index": "bin/tornado-index.ts"
+  },
+  "exports": {
+    ".": "./src/client/index.ts",
+    "./node": {
+      "types": "./src/client/node.ts",
+      "default": "./dist/node.js"
+    },
+    "./web": {
+      "types": "./src/client/web.ts",
+      "default": "./dist/tornado-index.js"
+    }
+  },
+  "scripts": {
+    "check": "tsc",
+    "test": "node --test 'test/*.test.ts'",
+    "bundle": "node scripts/bundle.ts",
+    "prepack": "npm run bundle"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

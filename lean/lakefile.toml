@@ -1,0 +1,9 @@
+name = "tornado-check"
+defaultTargets = ["TornadoCheck", "tornado-check"]
+
+[[lean_lib]]
+name = "TornadoCheck"
+
+[[lean_exe]]
+name = "tornado-check"
+root = "Main"

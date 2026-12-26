@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Builds the newest index and uploads it if it changed. Nothing is uploaded if the build reports a problem.
+# With --dry-run everything but the upload is done.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+exec 9> publish.lock
+flock -n 9 || { echo 'Already running.' >&2; exit 1; }
+
+node app/bin/tornado-index.ts build --rpc "${RPC_URL:-http://127.0.0.1:8545}" --out data --key key.pem
+
+cp app/site/* app/dist/tornado-index.js data/ # the web page
+now=$(cat data/*/manifest.jsonl data/index.html data/*.js data/*.css | sha256sum)
+[ "$now" != "$(cat published.sha256 2>/dev/null)" ] || { echo 'Nothing new to publish.'; exit 0; }
+
+[ "${1:-}" = --dry-run ] || { set -a; . ./cloudflare.env; set +a; }
+export WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true CI=1
+wrangler/node_modules/.bin/wrangler deploy --assets data --name tornado-index --compatibility-date 2026-12-26 "$@"
+[ "${1:-}" = --dry-run ] || echo "$now" > published.sha256
