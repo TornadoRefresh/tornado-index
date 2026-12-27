@@ -23,7 +23,7 @@
     <dl id="facts" hidden>
       <dt>Data up to block</dt><dd id="block"></dd>
       <dt>Time of that block</dt><dd id="time"></dd>
-      <dt>Signature</dt><dd>valid for the public key below</dd>
+      <dt>Signature</dt><dd>valid for the public key in the address below</dd>
     </dl>
     <p>New data is published about once a day. Apps read later events from their own RPC.</p>
   </section>
@@ -31,15 +31,18 @@
   <section>
     <h2>Use it</h2>
     <p>Only versions of the classic UI and the CLI with index support can use it. In the UI, it is set in Settings under
-      “Event index URL”. In the CLI, put this line in <code>.env</code>:</p>
-    <pre id="env">INDEX_URL=https://tornado-index.tornadorefresh.workers.dev</pre>
+      “Event index URL”. In the CLI, it is <code>INDEX_URL</code> in the file <code>.env</code>. The address of this copy is:</p>
+    <pre id="address">…</pre>
+    <p>The part after <code>#</code> is the public key of whoever runs this copy. The app accepts only data signed by it. Do
+      not trust the key only because it is shown here: whoever took over this site could change it. Get the address from the
+      person who runs it. The key of the apps' default copy is also in their source code.</p>
   </section>
 
   <section>
-    <h2>Public key</h2>
-    <pre id="key">888e7ca62d4649b49fcc4554ecefbd3c370b243f8cb10fb9abc75a5868abcccd</pre>
-    <p>Do not trust the key only because it is shown here: whoever took over this site could change it. Compare it with the key
-      in the source code of the app you use.</p>
+    <h2>Run your own</h2>
+    <p>Anyone can publish a copy like this with an Ethereum archive node and a free Cloudflare account. For the same block,
+      all copies have identical files, so they can be compared. See the
+      <a href="https://github.com/TornadoRefresh/tornado-index#run-your-own-copy">guide</a>.</p>
   </section>
 
   <section>

@@ -9,9 +9,10 @@ import path from 'node:path'
 import { bundle } from '../scripts/bundle.ts'
 import { agentFetch, openIndex } from '../src/client/node.ts'
 import type { NodeOptions } from '../src/client/node.ts'
+import { keygen } from '../src/producer/keys.ts'
 import { listFiles } from '../src/shared/format.ts'
 import { HEAD1, HEAD2 } from './mock.ts'
-import { build, chain, contents, freshDir, key, manifestFile, parse, publicKey, withServer } from './setup.ts'
+import { build, chain, contents, freshDir, key, manifestFile, parse, publicKey, root, withServer } from './setup.ts'
 
 const [old, signed] = [freshDir(), freshDir()]
 await build(old, { key, to: HEAD1 })
@@ -192,4 +193,23 @@ test('node: the bundle works with require()', async () => {
   await index.sync()
   assert.equal((await index.merkleProof('eth-1', commitment)).root, chain.root(4, HEAD2))
   assert.ok(fs.existsSync(manifestFile(signed, 'pools')))
+})
+
+test('node: after a change of the publisher the old data is not used', async () => {
+  const [ahead, behind, directory] = [freshDir(), freshDir(), freshDir()]
+  const otherKey = path.join(root, 'publisher.pem')
+  const other = keygen(otherKey)
+  await build(ahead, { key })
+  await build(behind, { key: otherKey, to: HEAD1 })
+  await withServer(ahead, (a) =>
+    withServer(behind, async (b) => {
+      const block = async (mirrors: string[]) => (await openIndex({ directory, mirrors, publicKey, maxAge: Infinity }).status()).toBlock
+      assert.equal(await block([a]), HEAD2)
+      assert.equal(await block([]), HEAD2)
+      await assert.rejects(block([`http://127.0.0.1:1#${other}`]), /no usable manifest/)
+      assert.equal(await block([`${b}#${other}`]), HEAD1)
+      assert.equal(await block([]), HEAD1)
+      assert.equal(await block([a, `${b}#${other}`]), HEAD2)
+    })
+  )
 })

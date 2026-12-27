@@ -1,4 +1,4 @@
-import { concat, fromHex, mapLimit, sha256, toHex } from '../shared/bytes.ts'
+import { concat, mapLimit, sha256, toHex } from '../shared/bytes.ts'
 import type { Bytes } from '../shared/bytes.ts'
 import { MANIFEST, checkSignature, filePath, listFiles, parseManifest, splitManifest } from '../shared/format.ts'
 import type { Dataset, FileRef, Manifest, PackName } from '../shared/format.ts'
@@ -21,9 +21,12 @@ export interface Store {
 }
 
 export interface SourceOptions {
-  /** Base URLs, tried in this order. May be empty if there is a `store` with data. */
+  /**
+   * Base URLs, tried in this order. May be empty if there is a `store` with data. `URL#KEY` names a mirror whose manifests
+   * are signed by another key, 64 hex digits. The data of every mirror listed here is trusted as far as its key.
+   */
   mirrors: readonly string[]
-  /** 64 hex digits, or null to accept unsigned data on purpose. */
+  /** For mirrors without a key of their own: 64 hex digits, or null to accept unsigned data on purpose. */
   publicKey: string | null
   /** Data older than this many seconds is only used if no mirror has newer data. Default: 3 days. */
   maxAge?: number
@@ -33,7 +36,8 @@ export interface SourceOptions {
   persist?: boolean
   /**
    * Keeps whole packs here instead, so that it can be used without any mirror: a new manifest is only taken over once all
-   * files of its pack are stored. What is in it is trusted like the program itself, only downloads need a signature.
+   * files of its pack are stored. What is in it without a signature is trusted like the program itself, and so is everything
+   * if there are no mirrors. Otherwise its signature must be by a key in use, so that a change of the publisher takes effect.
    */
   store?: Store
   fetch?: typeof fetch
@@ -58,10 +62,21 @@ async function readCapped(stream: ReadableStream<Uint8Array>, limit: number, onC
   }
 }
 
+interface Mirror {
+  url: string
+  key: string | null
+}
+
+function checkKey(key: string): string {
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('a public key is 64 lower-case hex digits')
+  return key
+}
+
 /** Reads manifests and files from the first mirror that has them. Nothing unverified leaves this class. */
 export class Source {
-  readonly #mirrors: string[]
-  readonly #publicKey: string | null
+  readonly #mirrors: Mirror[]
+  /** What a manifest kept by the browser may be signed by. */
+  readonly #keys: (string | null)[]
   readonly #maxAge: number
   readonly #minToBlock: number
   readonly #fetch: typeof fetch
@@ -70,23 +85,26 @@ export class Source {
   /** The newest manifest seen; what the store keeps can be lost. */
   readonly #newest = new Map<PackName, Manifest>()
   /** Mirrors that kept us waiting are asked last from then on. */
-  readonly #slow = new Set<string>()
+  readonly #slow = new Set<Mirror>()
 
   constructor({ mirrors, publicKey, maxAge = 3 * DAY_SECONDS, minToBlock = 0, persist = true, store, fetch: fetcher }: SourceOptions) {
     if (!mirrors.length && !store) throw new Error('no mirrors')
     if (publicKey !== null) {
       if (typeof publicKey !== 'string') throw new Error('publicKey is required (null to accept unsigned data)')
-      fromHex(publicKey, 32)
+      checkKey(publicKey)
     }
     if (!(maxAge > 0)) throw new Error('maxAge must be positive')
     if (!Number.isSafeInteger(minToBlock) || minToBlock < 0) throw new Error('minToBlock must be a block number')
-    this.#mirrors = mirrors.map((m) => m.replace(/\/+$/, ''))
-    this.#publicKey = publicKey
+    this.#mirrors = mirrors.map((mirror) => {
+      const [url, key] = mirror.split(/#(.*)/s) as [string, string?]
+      return { url: url.replace(/\/+$/, ''), key: key === undefined ? publicKey : checkKey(key) }
+    })
+    this.#keys = [...new Set(this.#mirrors.map((m) => m.key))].sort()
     this.#maxAge = maxAge
     this.#minToBlock = minToBlock
     this.#fetch = fetcher ?? ((...args) => fetch(...args))
     this.#keepsAll = store !== undefined
-    this.#store = store ?? new BrowserStore(persist ? `tornado-index-${publicKey ?? 'unsigned'}` : null)
+    this.#store = store ?? new BrowserStore(persist ? `tornado-index-${this.#keys.map((k) => k ?? 'unsigned').join('-')}` : null)
   }
 
   async #download(url: string, limit: number, total: number, cache: RequestCache): Promise<Bytes> {
@@ -110,21 +128,22 @@ export class Source {
     }
   }
 
-  #ordered(): string[] {
+  #ordered(): Mirror[] {
     return [...this.#mirrors].sort((a, b) => Number(this.#slow.has(a)) - Number(this.#slow.has(b)))
   }
-  #failed(mirror: string, error: unknown): string {
+  #failed(mirror: Mirror, error: unknown): string {
     if (error instanceof TimeoutError) this.#slow.add(mirror)
-    return `${mirror}: ${(error as Error).message}`
+    return `${mirror.url}: ${(error as Error).message}`
   }
 
   isStale(manifest: Manifest): boolean {
     return Date.now() / 1000 - manifest.toBlockTime > this.#maxAge
   }
 
-  async #parse(bytes: Bytes, pack: PackName, isSigned = true): Promise<Manifest> {
+  async #parse(bytes: Bytes, pack: PackName, keys: readonly (string | null)[], isStored = false): Promise<Manifest> {
     const signed = splitManifest(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes))
-    if (isSigned && this.#publicKey !== null) await checkSignature(signed, this.#publicKey)
+    const isTrusted = isStored && this.#keepsAll && (!signed.signatures.length || !this.#mirrors.length)
+    if (!isTrusted && !keys.includes(null)) await checkSignature(signed, keys as string[])
     const manifest = parseManifest(signed.line, pack)
     // Otherwise one bad manifest would never look old and would keep out all later ones.
     if (manifest.toBlockTime > Date.now() / 1000 + DAY_SECONDS) throw new Error('its time lies in the future')
@@ -137,7 +156,7 @@ export class Source {
     const name = `${pack}/${MANIFEST}`
     const load = async () => {
       const saved = await this.#store.get(name)
-      return saved && (await this.#parse(saved, pack, !this.#keepsAll).catch(() => null))
+      return saved && (await this.#parse(saved, pack, this.#keys, true).catch(() => null))
     }
     const newer = (a: Manifest | null | undefined, b: Manifest | null | undefined) => (a && b ? (a.toBlock >= b.toBlock ? a : b) : (a ?? b))
     let best = newer(this.#newest.get(pack), await load())
@@ -145,8 +164,8 @@ export class Source {
     const problems: string[] = []
     for (const mirror of this.#ordered()) {
       try {
-        const bytes = await this.#download(`${mirror}/${pack}/${MANIFEST}`, MANIFEST_LIMIT, TOTAL_MS, 'no-store')
-        const manifest = await this.#parse(bytes, pack)
+        const bytes = await this.#download(`${mirror.url}/${pack}/${MANIFEST}`, MANIFEST_LIMIT, TOTAL_MS, 'no-store')
+        const manifest = await this.#parse(bytes, pack, [mirror.key])
         if (best && manifest.toBlock < best.toBlock) throw new Error(`has block ${manifest.toBlock}, but ${best.toBlock} was published`)
         if (this.#keepsAll) await this.#update(manifest, bytes, best)
         best = manifest
@@ -178,7 +197,7 @@ export class Source {
     })
     // Another process may have been faster.
     const stored = await this.#store.get(name)
-    const other = stored && (await this.#parse(stored, pack, false).catch(() => null))
+    const other = stored && (await this.#parse(stored, pack, this.#keys, true).catch(() => null))
     if (other && other.toBlock > manifest.toBlock) return
     await this.#store.put(name, bytes)
     const names = new Set([manifest, before, other].flatMap((m) => (m ? listFiles(m).map((f) => f.path) : [])))
@@ -208,7 +227,7 @@ export class Source {
       for (const cache of ['default', 'reload'] as const) {
         let packed: Bytes
         try {
-          packed = await this.#download(`${mirror}/${name}`, file.bytes + 65536, TOTAL_MS + file.bytes / BYTES_PER_MS, cache)
+          packed = await this.#download(`${mirror.url}/${name}`, file.bytes + 65536, TOTAL_MS + file.bytes / BYTES_PER_MS, cache)
         } catch (e) {
           problems.push(this.#failed(mirror, e))
           break
@@ -232,6 +251,11 @@ class BrowserStore implements Store {
 
   constructor(name: string | null) {
     this.#open = name !== null && typeof caches !== 'undefined' ? caches.open(name).catch(() => null) : Promise.resolve(null)
+    if (name !== null) this.#open.then((cache) => cache && BrowserStore.#dropOthers(name)).catch(() => {})
+  }
+  /** What was kept for publishers that are no longer in use. */
+  static async #dropOthers(name: string): Promise<void> {
+    for (const other of await caches.keys()) if (other.startsWith('tornado-index-') && other !== name) await caches.delete(other)
   }
   static #url = (name: string) => `https://tornado-index.invalid/${name}`
 

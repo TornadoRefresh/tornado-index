@@ -7,7 +7,9 @@ cd "$(dirname "$0")/../.."
 exec 9> publish.lock
 flock -n 9 || { echo 'Already running.' >&2; exit 1; }
 
-node app/bin/tornado-index.ts build --rpc "${RPC_URL:-http://127.0.0.1:8545}" --out data --key key.pem
+# Not an argument, since other users can see those and the URL may hold an API key.
+export RPC_URL="${RPC_URL:-$(cat rpc.url 2>/dev/null || echo http://127.0.0.1:8545)}"
+node app/bin/tornado-index.ts build --out data --key key.pem
 
 cp app/site/* app/dist/tornado-index.js data/ # the web page
 now=$(cat data/*/manifest.jsonl data/index.html data/*.js data/*.css | sha256sum)
@@ -17,3 +19,4 @@ now=$(cat data/*/manifest.jsonl data/index.html data/*.js data/*.css | sha256sum
 export WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true CI=1
 wrangler/node_modules/.bin/wrangler deploy --assets data --name tornado-index --compatibility-date 2026-12-26 "$@"
 [ "${1:-}" = --dry-run ] || echo "$now" > published.sha256
+[ ! -e address.txt ] || echo "Address for the UI and the CLI: $(cat address.txt)"

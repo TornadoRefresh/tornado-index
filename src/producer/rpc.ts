@@ -60,6 +60,10 @@ export class Rpc {
   #active = 0
 
   constructor(url: string, retryDelay = 250) {
+    // The message must not contain the URL, which may hold an API key.
+    const parsed = URL.canParse(url) ? new URL(url) : null
+    if (!parsed || !/^https?:$/.test(parsed.protocol)) throw new Error('the URL of the node must start with http:// or https://')
+    if (parsed.username || parsed.password) throw new Error('the URL of the node must not contain a user name or password')
     this.#url = url
     this.#retryDelay = retryDelay
   }

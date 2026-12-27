@@ -119,7 +119,7 @@ test('client: mirrors, age, rollback, signature', async () => {
   await build(old, { key, to: HEAD1 })
   const foreign = freshDir()
   const otherKey = path.join(root, 'other.pem')
-  keygen(otherKey)
+  const otherPublicKey = keygen(otherKey)
   await build(foreign, { key: otherKey })
   await withServer(signed, (url) =>
     withServer(old, (oldUrl) =>
@@ -141,6 +141,12 @@ test('client: mirrors, age, rollback, signature', async () => {
           await assert.rejects(get([oldUrl], { minToBlock: HEAD2 }), /older than block/)
           await assert.rejects(get([foreignUrl]), /no valid signature/)
           assert.deepEqual(await get([foreignUrl], { publicKey: null }), [HEAD2, false])
+          // A mirror can have its own key, which counts for no other mirror.
+          assert.deepEqual(await get([`${foreignUrl}/#${otherPublicKey}`]), [HEAD2, false])
+          assert.deepEqual(await get([dead, `${foreignUrl}#${otherPublicKey}`, oldUrl]), [HEAD2, false])
+          await assert.rejects(get([`${url}#${otherPublicKey}`, foreignUrl]), /no valid signature.*no valid signature/)
+          await assert.rejects(get([`${foreignUrl}#${publicKey}`], { publicKey: null }), /no valid signature/)
+          for (const bad of ['', 'x', otherPublicKey.toUpperCase(), `${otherPublicKey}#`]) assert.throws(() => open([`${url}#${bad}`]), /64 lower-case hex/)
           // Files come from any mirror that has them.
           const manifestOnly: typeof fetch = (u, o) => (String(u).startsWith(url) && String(u).endsWith('.gz') ? Promise.resolve(new Response('<html>')) : fetch(u, o))
           assert.ok(await open([url, foreignUrl], { fetch: manifestOnly }).findDeposit('eth-1', chain.values('deposit', 4, HEAD2)[0]!))

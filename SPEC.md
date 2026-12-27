@@ -239,6 +239,7 @@ scratch.
 ## Hosting
 
 - Upload files before the manifest that names them.
+- Send `Access-Control-Allow-Origin: *`, since web pages of other hosts read the files.
 - Keep files for at least 7 days after a new manifest no longer names them. Otherwise a visitor who holds yesterday's manifest cannot
   complete a download.
 - A host's limits on file count and total size apply to the whole site, and anyone can add notes or votes at the price of
@@ -247,6 +248,12 @@ scratch.
 A reader that gets a missing or wrong file tries another host, since names depend only on content, and its next
 attempt starts from a new manifest. It never accepts a manifest with a lower toBlock than one it has already used. It caches files
 by sha256, not by index: a build from scratch may replace sealed slices to repair an error.
+
+## Address
+
+A copy is named by its base URL, `#` and the public key of its publisher in 64 lower-case hex digits:
+`https://index.example#888e…`. The part after `#` is never sent to the host. A reader accepts only manifests signed by this key
+from this host. Without `#`, the key built into the app counts.
 
 ## Trust
 

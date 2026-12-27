@@ -125,11 +125,13 @@ export const joinManifest = ({ line, signatures }: SignedManifest): string => [l
 
 export const signatureLine = (publicKey: Bytes, signature: Bytes): string => `ed25519 ${toHex(publicKey)} ${toHex(signature)}`
 
-export async function checkSignature({ line, signatures }: SignedManifest, publicKey: string): Promise<void> {
-  if (!/^[0-9a-f]{64}$/.test(publicKey)) throw new Error('a public key is 64 lower-case hex digits')
+/** Passes if one of the keys has signed the manifest. */
+export async function checkSignature({ line, signatures }: SignedManifest, publicKeys: string | readonly string[]): Promise<void> {
+  const keys = [publicKeys].flat()
+  if (!keys.every((k) => /^[0-9a-f]{64}$/.test(k))) throw new Error('a public key is 64 lower-case hex digits')
   for (const s of signatures) {
     const [, key, signature] = /^ed25519 ([0-9a-f]{64}) ([0-9a-f]{128})$/.exec(s) ?? []
-    if (key === publicKey && (await verifyEd25519(fromHex(key, 32), fromHex(signature!, 64), utf8(line)))) return
+    if (key && keys.includes(key) && (await verifyEd25519(fromHex(key, 32), fromHex(signature!, 64), utf8(line)))) return
   }
   throw new Error('the manifest has no valid signature by the expected key')
 }

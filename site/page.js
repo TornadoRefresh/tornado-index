@@ -66,13 +66,16 @@
   }
   listFiles().catch((error) => console.error(error))
 
-  if (location.protocol === 'https:') $('env').textContent = `INDEX_URL=${location.origin}`
-
   let index
   try {
-    index = TornadoIndex.openIndex({ mirrors: ['.'], publicKey: $('key').textContent, persist: false })
+    // Whoever publishes a copy puts their own signature first.
+    const manifest = await (await fetch('pools/manifest.jsonl', { cache: 'no-store' })).text()
+    const [, publicKey] = /\ned25519 ([0-9a-f]{64}) /.exec(manifest) || []
+    if (!publicKey) throw new Error('the manifest is not signed')
+    index = TornadoIndex.openIndex({ mirrors: ['.'], publicKey, persist: false })
     const { toBlock, toBlockTime, stale, pools } = await index.status()
 
+    $('address').textContent = `${new URL('.', location.href).href.replace(/\/$/, '')}#${publicKey}`
     $('block').textContent = number(toBlock)
     const hours = Math.max(0, Math.round((Date.now() / 1000 - toBlockTime) / 3600))
     $('time').textContent = `${utc(toBlockTime)} UTC (${hours} ${hours === 1 ? 'hour' : 'hours'} ago)`
@@ -95,7 +98,7 @@
     else state('Up to date', 'good')
   } catch (error) {
     console.error(error)
-    state('The published data could not be read or its signature is not valid.', 'bad')
+    state('The published data could not be read, is not signed, or its signature is not valid.', 'bad')
   } finally {
     if (index) index.close()
   }

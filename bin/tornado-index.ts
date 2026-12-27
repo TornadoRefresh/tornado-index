@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { parseArgs } from 'node:util'
 
 const USAGE = `usage:
+  tornado-index check  --rpc URL
   tornado-index build  --rpc URL --out DIR [--key FILE] [--to BLOCK] [--min-surplus POOL=AMOUNT,...]
   tornado-index verify --rpc URL --out DIR [--full] [--public-key HEX] [--min-surplus POOL=AMOUNT,...]
   tornado-index keygen --out FILE
@@ -11,6 +12,7 @@ The environment variable RPC_URL can replace --rpc.
 --min-surplus accepts a pool whose balance fell, for example usdc-100=-5 (smallest unit).`
 
 const OPTIONS: Record<string, string[]> = {
+  check: ['rpc'],
   build: ['rpc', 'out', 'key', 'to', 'min-surplus'],
   verify: ['rpc', 'out', 'full', 'public-key', 'min-surplus'],
   keygen: ['out'],
@@ -28,8 +30,8 @@ async function main(): Promise<void> {
     if (value !== undefined && !/^\d+$/.test(value)) throw new Error(`--${name} must be a number`)
     return value === undefined ? undefined : Number(value)
   }
-  const out = text('out')
-  if (!out) throw new Error(`--out is required\n${USAGE}`)
+  const out = text('out') ?? ''
+  if (!out && command !== 'check') throw new Error(`--out is required\n${USAGE}`)
   const rpc = () => {
     const url = text('rpc') ?? process.env.RPC_URL
     if (!url) throw new Error('--rpc or RPC_URL is required')
@@ -44,7 +46,11 @@ async function main(): Promise<void> {
   )
   const log = console.log
 
-  if (command === 'build') {
+  if (command === 'check') {
+    const { checkNode } = await import('../src/producer/check.ts')
+    await checkNode({ rpc: rpc() })
+    log('the node can be used')
+  } else if (command === 'build') {
     const { build } = await import('../src/producer/build.ts')
     const { toBlock, failed } = await build({ rpc: rpc(), out, key: text('key'), to: number('to'), minSurplus, log })
     const names = Object.keys(failed)
