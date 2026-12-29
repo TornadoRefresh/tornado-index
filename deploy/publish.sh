@@ -12,7 +12,8 @@ export RPC_URL="${RPC_URL:-$(cat rpc.url 2>/dev/null || echo http://127.0.0.1:85
 node app/bin/tornado-index.ts build --out data --key key.pem
 
 cp app/site/* app/dist/tornado-index.js data/ # the web page
-now=$(cat data/*/manifest.jsonl data/index.html data/*.js data/*.css | sha256sum)
+[ ! -d pages ] || cp -R pages/. data/ # optional pages of whoever runs this copy
+now=$(cd data; find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum */manifest.jsonl | sha256sum)
 [ "$now" != "$(cat published.sha256 2>/dev/null)" ] || { echo 'Nothing new to publish.'; exit 0; }
 
 [ "${1:-}" = --dry-run ] || { set -a; . ./cloudflare.env; set +a; }
