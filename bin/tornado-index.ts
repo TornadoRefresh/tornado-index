@@ -54,8 +54,8 @@ async function main(): Promise<void> {
     const { build } = await import('../src/producer/build.ts')
     const { toBlock, failed } = await build({ rpc: rpc(), out, key: text('key'), to: number('to'), minSurplus, log })
     const names = Object.keys(failed)
-    if (names.length) throw new Error(`published up to block ${toBlock}, except ${names.join(', ')}`)
-    log(`published up to block ${toBlock}`)
+    log(`published up to block ${toBlock}${names.length ? `, except ${names.join(', ')}` : ''}`)
+    if (names.length) process.exitCode = 2 // publish.sh uploads the other packs
   } else if (command === 'verify') {
     const { verify } = await import('../src/producer/verify.ts')
     await verify({ rpc: rpc(), out, full: values['full'] === true, publicKey: text('public-key'), minSurplus, log })

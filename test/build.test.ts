@@ -144,6 +144,7 @@ test('a failure in another pack does not stop pools, and is repaired later', asy
   chain.tamper = dropLog((l) => l.data === second.data && Number(l.blockNumber) === second.block)
   const { failed } = await build(out)
   assert.match(failed.governance!.message, /1 proposals, the chain has 2/)
+  assert.equal(await spawnBuild(freshDir()).done, 2) // publish.sh relies on it
   assert.equal(text(out, 'governance'), before)
   assert.equal(text(out), text(good))
   chain.reset()

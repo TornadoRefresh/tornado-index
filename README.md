@@ -102,8 +102,7 @@ multiple of 7200 by default, so there is new data about once a day.
 The environment variable `RPC_URL` can be used instead of `--rpc`.
 
 If a rule is broken, nothing is published and the old files stay valid. A problem in `pools` stops everything. A problem in
-`notes`, `relayers` or `governance` affects only that pack: the others are published, and the command exits with a non-zero
-status.
+`notes`, `relayers` or `governance` affects only that pack: the others are published, and the command exits with status 2.
 
 A build is refused if the balance of a pool shrank by an amount that cannot be explained: either withdrawals were missed, or
 the token contract took funds away. Only if it is certainly the latter, accept it with `--min-surplus usdc-100=-5` (in the
@@ -116,7 +115,8 @@ files first and `manifest.jsonl` last. Files that a new manifest replaced are ke
 private key stays on the build machine only.
 
 `deploy/publish.sh` does this for Cloudflare Workers. It also adds the web page in `site/`, which shows the state of the
-published data. The page reads it with `dist/tornado-index.js`, so run the bundle command below first.
+published data. The page reads it with `dist/tornado-index.js`, so run the bundle command below first. Your own pages can go
+into an optional `pages/` directory next to `app/`; to take one offline, delete it there and run the script again.
 
 Several people can each build the same block from scratch. If their first lines are equal, put the signature lines of all
 their `manifest.jsonl` files into one, your own first: the web page shows the key of the first line. `build --key` only extends data that it signed itself and never vouches for the data
